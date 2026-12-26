@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import express, { Request, Response, NextFunction } from 'express';
 import cookieParser from 'cookie-parser';
 import path from 'path';
@@ -18,6 +18,8 @@ import {
   handleWhatsappSendAlert,
   handleWhatsappStatus,
 } from './server/handlers.ts';
+
+dotenv.config({ path: ['.env.development.local', '.env.local', '.env'], quiet: true });
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
