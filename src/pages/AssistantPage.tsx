@@ -272,8 +272,8 @@ export const AssistantPage: React.FC<AssistantPageProps> = ({
           requestKind,
         }),
       });
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || 'AI Health Agent request failed.');
+      const data = (await resp.json().catch(() => ({}))) as Partial<HealthAgentReply> & { error?: string };
+      if (!resp.ok) throw new Error(data.error || `AI Health Agent request failed (HTTP ${resp.status}).`);
       setReply(data as HealthAgentReply);
       await onIncrementUsage();
     } catch (err) {

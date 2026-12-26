@@ -515,8 +515,8 @@ export default function App() {
           rules: viewAlertRules,
         }),
       });
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || 'Health engine failed.');
+      const data = (await resp.json().catch(() => ({}))) as Record<string, any>;
+      if (!resp.ok) throw new Error(data.error || `Health engine failed (HTTP ${resp.status}).`);
 
       const statusDoc: EngineStatusDoc = {
         ownerId: activeMember.uid,

@@ -203,8 +203,20 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
           profileName,
         }),
       });
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || 'OCR scan failed.');
+      const data = (await resp.json().catch(() => ({}))) as {
+        error?: string;
+        extracted?: OcrExtractedPayload;
+        nameMismatch?: boolean;
+      };
+      if (!resp.ok) {
+        if (resp.status === 413) {
+          throw new Error(
+            data.error ||
+              'File is too large for serverless OCR upload (max ~3.2 MB file / 4.5 MB request). Try a smaller PDF or compressed image.'
+          );
+        }
+        throw new Error(data.error || `OCR scan failed (HTTP ${resp.status}).`);
+      }
       const ext: OcrExtractedPayload = data.extracted || {};
       setOcrResult(ext);
       setOcrMismatch(Boolean(data.nameMismatch));
