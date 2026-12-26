@@ -129,6 +129,27 @@ service cloud.firestore {
         && isIsoDate(data.updatedAt);
     }
 
+    function isValidGoogleFitIntegration(data, memberId) {
+      return data.keys().hasAll([
+          'ownerId', 'provider', 'encryptedTokens', 'connected',
+          'connectedAt', 'tokenExpiresAtMs', 'scope', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'provider', 'encryptedTokens', 'connected',
+          'connectedAt', 'tokenExpiresAtMs', 'scope', 'lastSyncAt', 'lastError', 'updatedAt'
+        ])
+        && data.ownerId == memberId
+        && data.provider == 'google_fit'
+        && isStr(data.encryptedTokens, 20, 4000)
+        && data.connected is bool
+        && isIsoDate(data.connectedAt)
+        && data.tokenExpiresAtMs is number && data.tokenExpiresAtMs > 0
+        && isStr(data.scope, 1, 600)
+        && isOptStr(data, 'lastSyncAt', 40)
+        && isOptStr(data, 'lastError', 500)
+        && isIsoDate(data.updatedAt);
+    }
+
     function isValidSettings(data, memberId) {
       return data.keys().hasAll(['ownerId', 'theme', 'unitSystem', 'timezone', 'preferredSource', 'consents', 'updatedAt'])
         && data.keys().hasOnly(['ownerId', 'theme', 'unitSystem', 'timezone', 'stepGoal', 'preferredSource', 'consents', 'aiUsageDate', 'aiUsageCount', 'updatedAt'])
@@ -367,21 +388,34 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'photoURL', 'viewers', 'viewerUids', 'updatedAt']);
       allow delete: if isVerifiedOwner(memberId) && isValidId(memberId);
 
-      // Owner-only private medical profile
+      // Owner-only private medical profile & server-encrypted Google Fit integration
       match /private/{docId} {
         allow get, list: if isOwner(memberId);
-        allow create: if isVerifiedOwner(memberId) && isValidId(docId) && isValidPrivateProfile(incoming(), memberId);
+        allow create: if isVerifiedOwner(memberId) && isValidId(docId) && (
+          (docId == 'profile' && isValidPrivateProfile(incoming(), memberId))
+          || (docId == 'googleFit' && isValidGoogleFitIntegration(incoming(), memberId))
+        );
         allow update: if isVerifiedOwner(memberId)
           && isValidId(docId)
-          && isValidPrivateProfile(incoming(), memberId)
           && incoming().ownerId == existing().ownerId
-          && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'dob', 'ageYears', 'gender', 'heightCm', 'weightKg', 'bloodGroup',
-            'allergies', 'conditions', 'surgeries', 'familyHistory', 'currentMedicines',
-            'sleepRoutine', 'activityRoutine', 'mealsRoutine', 'waterIntake',
-            'stressLevel', 'workStudyRoutine', 'currentSymptoms',
-            'emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelation', 'updatedAt'
-          ]);
+          && (
+            (docId == 'profile'
+              && isValidPrivateProfile(incoming(), memberId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'dob', 'ageYears', 'gender', 'heightCm', 'weightKg', 'bloodGroup',
+                'allergies', 'conditions', 'surgeries', 'familyHistory', 'currentMedicines',
+                'sleepRoutine', 'activityRoutine', 'mealsRoutine', 'waterIntake',
+                'stressLevel', 'workStudyRoutine', 'currentSymptoms',
+                'emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelation', 'updatedAt'
+              ]))
+            || (docId == 'googleFit'
+              && isValidGoogleFitIntegration(incoming(), memberId)
+              && incoming().provider == existing().provider
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'encryptedTokens', 'connected', 'connectedAt', 'tokenExpiresAtMs',
+                'scope', 'lastSyncAt', 'lastError', 'updatedAt'
+              ]))
+          );
         allow delete: if isVerifiedOwner(memberId) && isValidId(docId);
       }
 

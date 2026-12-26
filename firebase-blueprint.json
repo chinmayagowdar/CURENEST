@@ -293,11 +293,29 @@
         "updatedAt": { "type": "string", "maxLength": 40 }
       },
       "required": ["ownerId", "phoneE164", "recipientName", "optedIn", "verified", "updatedAt"]
+    },
+    "GoogleFitIntegration": {
+      "title": "GoogleFitIntegration",
+      "description": "Owner-only server-encrypted Google Fit OAuth tokens and sync status metadata stored at members/{uid}/private/googleFit.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "provider": { "type": "string", "enum": ["google_fit"] },
+        "encryptedTokens": { "type": "string", "minLength": 20, "maxLength": 4000 },
+        "connected": { "type": "boolean" },
+        "connectedAt": { "type": "string", "maxLength": 40 },
+        "tokenExpiresAtMs": { "type": "number" },
+        "scope": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "lastSyncAt": { "type": "string", "maxLength": 40 },
+        "lastError": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "provider", "encryptedTokens", "connected", "connectedAt", "tokenExpiresAtMs", "scope", "updatedAt"]
     }
   },
   "firestore": {
     "/members/{memberId}": { "schema": { "$ref": "#/entities/Member" }, "description": "Member directory entry and viewer category ACL map" },
-    "/members/{memberId}/private/{docId}": { "schema": { "$ref": "#/entities/PrivateProfile" }, "description": "Owner-only medical profile" },
+    "/members/{memberId}/private/{docId}": { "schema": { "$ref": "#/entities/PrivateProfile" }, "description": "Owner-only private profile (docId='profile') and server-encrypted Google Fit OAuth integration (docId='googleFit')" },
     "/members/{memberId}/settings/{docId}": { "schema": { "$ref": "#/entities/Settings" }, "description": "Owner-only preferences and consents" },
     "/members/{memberId}/records/{recordId}": { "schema": { "$ref": "#/entities/HealthRecord" }, "description": "Health measurements scoped by category" },
     "/members/{memberId}/medicalRecords/{recId}": { "schema": { "$ref": "#/entities/MedicalDocument" }, "description": "Medical records with version history and 30-day trash" },

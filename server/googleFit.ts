@@ -1,4 +1,7 @@
-import crypto from 'node:crypto';
+import {
+  type GoogleFitDbRecord,
+  saveGoogleFitRecordToDb,
+} from './oauthStore.ts';
 
 export const GOOGLE_FIT_SCOPES = [
   'https://www.googleapis.com/auth/fitness.activity.read',
@@ -11,43 +14,20 @@ const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const GOOGLE_FIT_BASE = 'https://www.googleapis.com/fitness/v1/users/me';
 
-export const STATE_COOKIE_NAME = 'oauth_state_nonce';
-export const SESSION_COOKIE_NAME = 'curenest_gfit_session';
-
-const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
-const MAX_PENDING_STATES = 1000;
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-const MAX_SESSIONS = 2000;
-
-interface PendingOAuthState {
-  nonceHash: string;
-  uid: string;
-  expiresAt: number;
-}
-
-export interface GoogleFitSession {
-  uid: string;
-  accessToken: string;
-  refreshToken?: string;
-  tokenExpiresAtMs: number;
-  scope: string;
-  connectedAt: string;
-  lastSyncAt: string | null;
-  lastError: string | null;
-  sessionExpiresAt: number;
-}
-
-const globalStore = globalThis as typeof globalThis & {
-  __curenestGfitStates?: Map<string, PendingOAuthState>;
-  __curenestGfitSessions?: Map<string, GoogleFitSession>;
-};
-
-const pendingStates = (globalStore.__curenestGfitStates ??= new Map());
-const sessions = (globalStore.__curenestGfitSessions ??= new Map());
-
 export function getAppUrl(): string {
-  const raw = process.env['APP_URL'] || 'http://localhost:3000';
-  return raw.replace(/\/+$/, '');
+  const explicit = (process.env['APP_URL'] || '').trim();
+  if (explicit) {
+    return explicit.replace(/\/+$/, '');
+  }
+  const vercelProd = (process.env['VERCEL_PROJECT_PRODUCTION_URL'] || '').trim();
+  if (vercelProd) {
+    return `https://${vercelProd.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`;
+  }
+  const vercelUrl = (process.env['VERCEL_URL'] || '').trim();
+  if (vercelUrl) {
+    return `https://${vercelUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`;
+  }
+  return 'http://localhost:3000';
 }
 
 export function getExpectedOrigin(): string {
@@ -59,7 +39,13 @@ export function getExpectedOrigin(): string {
 }
 
 export function isAllowedRequestOrigin(originHeader: string | undefined): boolean {
-  return Boolean(originHeader && originHeader === getExpectedOrigin());
+  if (!originHeader) return false;
+  if (originHeader === getExpectedOrigin()) return true;
+  if (!process.env['APP_URL'] && process.env['VERCEL_URL']) {
+    const previewOrigin = `https://${process.env['VERCEL_URL'].replace(/^https?:\/\//, '').replace(/\/+$/, '')}`;
+    if (originHeader === previewOrigin) return true;
+  }
+  return false;
 }
 
 export function getJsOrigin(): string {
@@ -94,49 +80,6 @@ export function getGoogleFitCredentials(): {
   };
 }
 
-function sha256Hex(value: string): string {
-  return crypto.createHash('sha256').update(value, 'utf8').digest('hex');
-}
-
-export function createOAuthState(uid: string): { state: string; nonce: string } {
-  const now = Date.now();
-  for (const [k, v] of pendingStates.entries()) {
-    if (v.expiresAt <= now) pendingStates.delete(k);
-  }
-  while (pendingStates.size >= MAX_PENDING_STATES) {
-    const oldest = pendingStates.keys().next().value;
-    if (!oldest) break;
-    pendingStates.delete(oldest);
-  }
-  const state = crypto.randomBytes(32).toString('hex');
-  const nonce = crypto.randomBytes(32).toString('hex');
-  pendingStates.set(state, {
-    nonceHash: sha256Hex(nonce),
-    uid,
-    expiresAt: now + STATE_TTL_MS,
-  });
-  return { state, nonce };
-}
-
-export function consumeOAuthState(
-  incomingState: string | undefined,
-  cookieNonce: string | undefined
-): { valid: boolean; uid?: string } {
-  if (!incomingState || !cookieNonce) return { valid: false };
-  const entry = pendingStates.get(incomingState);
-  if (!entry) return { valid: false };
-  pendingStates.delete(incomingState); // single-use
-  if (entry.expiresAt <= Date.now()) return { valid: false };
-
-  const expectedBuf = Buffer.from(entry.nonceHash, 'utf8');
-  const actualBuf = Buffer.from(sha256Hex(cookieNonce), 'utf8');
-  const matches =
-    expectedBuf.length === actualBuf.length &&
-    crypto.timingSafeEqual(expectedBuf, actualBuf);
-  if (!matches) return { valid: false };
-  return { valid: true, uid: entry.uid };
-}
-
 export function buildGoogleFitAuthUrl(clientId: string, state: string): string {
   const params = new URLSearchParams({
     client_id: clientId,
@@ -149,42 +92,6 @@ export function buildGoogleFitAuthUrl(clientId: string, state: string): string {
     state,
   });
   return `${GOOGLE_AUTH_URL}?${params.toString()}`;
-}
-
-export function saveGoogleFitSession(sessionId: string, data: GoogleFitSession): void {
-  const now = Date.now();
-  for (const [k, v] of sessions.entries()) {
-    if (v.sessionExpiresAt <= now) sessions.delete(k);
-  }
-  while (sessions.size >= MAX_SESSIONS) {
-    const oldest = sessions.keys().next().value;
-    if (!oldest) break;
-    sessions.delete(oldest);
-  }
-  sessions.set(sessionId, data);
-}
-
-export function getGoogleFitSession(sessionId: string | undefined): GoogleFitSession | null {
-  if (!sessionId) return null;
-  const entry = sessions.get(sessionId);
-  if (!entry) return null;
-  if (entry.sessionExpiresAt <= Date.now()) {
-    sessions.delete(sessionId);
-    return null;
-  }
-  return entry;
-}
-
-export function deleteGoogleFitSession(sessionId: string | undefined): void {
-  if (sessionId) sessions.delete(sessionId);
-}
-
-export function createSessionId(): string {
-  return crypto.randomBytes(32).toString('hex');
-}
-
-export function createSessionTtl(): number {
-  return Date.now() + SESSION_TTL_MS;
 }
 
 export function renderOAuthCallbackHtml(success: boolean, errorMessage?: string): string {
@@ -228,7 +135,7 @@ export async function exchangeCodeForTokens(code: string): Promise<{
 }> {
   const { clientId, clientSecret, configured } = getGoogleFitCredentials();
   if (!configured) {
-    throw new Error('GOOGLE_FIT_CLIENT_ID and GOOGLE_FIT_CLIENT_SECRET must be set in Settings > Secrets.');
+    throw new Error('GOOGLE_FIT_CLIENT_ID and GOOGLE_FIT_CLIENT_SECRET must be set in environment variables.');
   }
 
   const resp = await fetch(GOOGLE_TOKEN_URL, {
@@ -272,12 +179,16 @@ export async function exchangeCodeForTokens(code: string): Promise<{
   };
 }
 
-export async function ensureFreshAccessToken(sessionId: string, session: GoogleFitSession): Promise<string> {
-  if (Date.now() < session.tokenExpiresAtMs - 60_000) {
-    return session.accessToken;
+export async function ensureFreshAccessToken(
+  uid: string,
+  idToken: string,
+  record: GoogleFitDbRecord
+): Promise<string> {
+  if (Date.now() < record.tokenExpiresAtMs - 60_000) {
+    return record.accessToken;
   }
 
-  if (!session.refreshToken) {
+  if (!record.refreshToken) {
     throw new Error('Google Fit session expired and no refresh token is available. Please disconnect and reconnect Google Fit.');
   }
 
@@ -294,7 +205,7 @@ export async function ensureFreshAccessToken(sessionId: string, session: GoogleF
     },
     body: new URLSearchParams({
       grant_type: 'refresh_token',
-      refresh_token: session.refreshToken,
+      refresh_token: record.refreshToken,
       client_id: clientId,
       client_secret: clientSecret,
     }),
@@ -312,13 +223,22 @@ export async function ensureFreshAccessToken(sessionId: string, session: GoogleF
   }
 
   const expiresInSec = typeof data['expires_in'] === 'number' ? data['expires_in'] : 3600;
-  session.accessToken = data['access_token'];
-  session.tokenExpiresAtMs = Date.now() + expiresInSec * 1000;
-  if (typeof data['refresh_token'] === 'string') {
-    session.refreshToken = data['refresh_token'];
-  }
-  saveGoogleFitSession(sessionId, session);
-  return session.accessToken;
+  const newAccessToken = data['access_token'];
+  const newRefreshToken =
+    typeof data['refresh_token'] === 'string' ? data['refresh_token'] : record.refreshToken;
+  const newExpiresAtMs = Date.now() + expiresInSec * 1000;
+
+  await saveGoogleFitRecordToDb(uid, idToken, {
+    accessToken: newAccessToken,
+    refreshToken: newRefreshToken,
+    tokenExpiresAtMs: newExpiresAtMs,
+    scope: record.scope,
+    connectedAt: record.connectedAt,
+    lastSyncAt: record.lastSyncAt,
+    lastError: record.lastError,
+  });
+
+  return newAccessToken;
 }
 
 export async function revokeGoogleToken(token: string): Promise<void> {
@@ -329,7 +249,7 @@ export async function revokeGoogleToken(token: string): Promise<void> {
       body: new URLSearchParams({ token }),
     });
   } catch {
-    // Best-effort revocation; server session is always deleted regardless.
+    // Best-effort revocation; database record is always deleted regardless.
   }
 }
 
