@@ -23,6 +23,8 @@ interface GoogleFitStatus {
   redirectUri: string;
   jsOrigin?: string;
   scopes: string[];
+  clientId?: string;
+  clientIdEnvVar?: string;
 }
 
 interface GoogleFitSyncResponse {
@@ -363,6 +365,23 @@ export const GoogleFitSyncCard: React.FC<GoogleFitSyncCardProps> = ({
           </p>
           <p className="font-mono text-[11px]">
             {status.missingSecrets.join(', ')}
+          </p>
+        </div>
+      )}
+
+      {/* Temporary diagnostic: shows the exact client_id sent to Google. Never includes the client secret. */}
+      {!loadingStatus && status && (
+        <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3.5 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
+          <p className="font-medium">Temporary debug — Google OAuth client_id</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-amber-800/80 dark:text-amber-300/80 min-w-[140px]">client_id in OAuth URL:</span>
+            <code className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 font-mono text-[11px] break-all">
+              {status.clientId ? status.clientId : '(empty — GOOGLE_FIT_CLIENT_ID is not set)'}
+            </code>
+          </div>
+          <p>
+            Environment variable:{' '}
+            <span className="font-mono">{status.clientIdEnvVar || 'GOOGLE_FIT_CLIENT_ID'}</span>
           </p>
         </div>
       )}

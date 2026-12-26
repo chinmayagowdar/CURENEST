@@ -16,6 +16,7 @@ import {
   buildGoogleFitAuthUrl,
   ensureFreshAccessToken,
   exchangeCodeForTokens,
+  getGoogleFitClientIdDiagnostics,
   getGoogleFitCredentials,
   getJsOrigin,
   getRedirectUri,
@@ -840,10 +841,14 @@ export async function handleGoogleFitStatus(req: NodeHttpRequest, res: NodeHttpR
     }
   }
 
+  const clientIdDiagnostics = getGoogleFitClientIdDiagnostics();
+
   sendJson(res, 200, {
     configured: creds.configured,
     apiKeyConfigured: creds.apiKeyConfigured,
     missingSecrets: creds.missing,
+    clientId: clientIdDiagnostics.clientId,
+    clientIdEnvVar: clientIdDiagnostics.envVarName,
     connected,
     connectedAt,
     lastSyncAt,

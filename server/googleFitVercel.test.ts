@@ -7,9 +7,13 @@ import authCallbackHandler from '../api/auth/callback.ts';
 import gfitActionHandler from '../api/google-fit/[action].ts';
 import whatsappActionHandler from '../api/whatsapp/[action].ts';
 import {
+  buildGoogleFitAuthUrl,
   getAppUrl,
+  getGoogleFitClientIdDiagnostics,
+  getGoogleFitCredentials,
   getRedirectUri,
   isAllowedRequestOrigin,
+  normalizeOAuthEnvValue,
 } from './googleFit.ts';
 import {
   OAUTH_CTX_COOKIE_NAME,
@@ -86,6 +90,27 @@ test('AES-256-GCM envelope encrypts, decrypts, and rejects tampering', () => {
   } finally {
     if (prevSecret === undefined) delete process.env['OAUTH_TOKEN_SECRET'];
     else process.env['OAUTH_TOKEN_SECRET'] = prevSecret;
+  }
+});
+
+test('GOOGLE_FIT_CLIENT_ID is read at call time with spaces and quotes trimmed', () => {
+  const prevId = process.env['GOOGLE_FIT_CLIENT_ID'];
+  try {
+    process.env['GOOGLE_FIT_CLIENT_ID'] = '  "123-abc.apps.googleusercontent.com"  ';
+    assert.equal(normalizeOAuthEnvValue(process.env['GOOGLE_FIT_CLIENT_ID']), '123-abc.apps.googleusercontent.com');
+    assert.equal(getGoogleFitCredentials().clientId, '123-abc.apps.googleusercontent.com');
+
+    const diagnostics = getGoogleFitClientIdDiagnostics();
+    assert.equal(diagnostics.clientId, '123-abc.apps.googleusercontent.com');
+    assert.equal(diagnostics.envVarName, 'GOOGLE_FIT_CLIENT_ID');
+    const authUrl = new URL(buildGoogleFitAuthUrl(getGoogleFitCredentials().clientId, 'state'));
+    assert.equal(authUrl.searchParams.get('client_id'), diagnostics.clientId);
+
+    process.env['GOOGLE_FIT_CLIENT_ID'] = "'456-def.apps.googleusercontent.com'";
+    assert.equal(getGoogleFitCredentials().clientId, '456-def.apps.googleusercontent.com');
+  } finally {
+    if (prevId === undefined) delete process.env['GOOGLE_FIT_CLIENT_ID'];
+    else process.env['GOOGLE_FIT_CLIENT_ID'] = prevId;
   }
 });
 

@@ -56,6 +56,22 @@ export function getRedirectUri(): string {
   return `${getAppUrl()}/auth/callback`;
 }
 
+export const GOOGLE_FIT_CLIENT_ID_ENV_VAR = 'GOOGLE_FIT_CLIENT_ID';
+
+// Pasted env values often arrive wrapped in matching quotes or stray whitespace.
+// Google treats those characters as part of client_id and rejects the request with invalid_client.
+export function normalizeOAuthEnvValue(raw: string | undefined): string {
+  let value = (raw ?? '').trim();
+  while (
+    value.length >= 2 &&
+    (value[0] === '"' || value[0] === "'" || value[0] === '`') &&
+    value[value.length - 1] === value[0]
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  return value;
+}
+
 export function getGoogleFitCredentials(): {
   clientId: string;
   clientSecret: string;
@@ -64,9 +80,9 @@ export function getGoogleFitCredentials(): {
   configured: boolean;
   missing: string[];
 } {
-  const clientId = (process.env['GOOGLE_FIT_CLIENT_ID'] || '').trim();
-  const clientSecret = (process.env['GOOGLE_FIT_CLIENT_SECRET'] || '').trim();
-  const apiKey = (process.env['GOOGLE_API_KEY'] || '').trim();
+  const clientId = normalizeOAuthEnvValue(process.env[GOOGLE_FIT_CLIENT_ID_ENV_VAR]);
+  const clientSecret = normalizeOAuthEnvValue(process.env['GOOGLE_FIT_CLIENT_SECRET']);
+  const apiKey = normalizeOAuthEnvValue(process.env['GOOGLE_API_KEY']);
   const missing: string[] = [];
   if (!clientId) missing.push('GOOGLE_FIT_CLIENT_ID');
   if (!clientSecret) missing.push('GOOGLE_FIT_CLIENT_SECRET');
@@ -92,6 +108,18 @@ export function buildGoogleFitAuthUrl(clientId: string, state: string): string {
     state,
   });
   return `${GOOGLE_AUTH_URL}?${params.toString()}`;
+}
+
+export function getGoogleFitClientIdDiagnostics(): {
+  clientId: string;
+  envVarName: string;
+} {
+  const { clientId } = getGoogleFitCredentials();
+  const authUrl = buildGoogleFitAuthUrl(clientId, 'diagnostic');
+  return {
+    clientId: new URL(authUrl).searchParams.get('client_id') ?? '',
+    envVarName: GOOGLE_FIT_CLIENT_ID_ENV_VAR,
+  };
 }
 
 export function renderOAuthCallbackHtml(success: boolean, errorMessage?: string): string {
