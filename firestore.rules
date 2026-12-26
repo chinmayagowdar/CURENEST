@@ -1,0 +1,593 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Hardened Helpers ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(memberId) {
+      return isSignedIn() && request.auth.uid == memberId;
+    }
+
+    function isVerifiedOwner(memberId) {
+      return isVerified() && request.auth.uid == memberId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNum(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isIsoDate(val) {
+      return val is string && val.size() >= 8 && val.size() <= 40;
+    }
+
+    function parentMember(memberId) {
+      return get(/databases/$(database)/documents/members/$(memberId)).data;
+    }
+
+    function hasViewerAccess(memberId, category) {
+      let member = parentMember(memberId);
+      return isSignedIn()
+        && request.auth.uid in member.viewers
+        && 'categories' in member.viewers[request.auth.uid]
+        && category in member.viewers[request.auth.uid].categories
+        && member.viewers[request.auth.uid].categories[category] == true;
+    }
+
+    function hasAlertViewerAccess(memberId, category) {
+      let member = parentMember(memberId);
+      return isSignedIn()
+        && request.auth.uid in member.viewers
+        && 'categories' in member.viewers[request.auth.uid]
+        && 'alerts' in member.viewers[request.auth.uid].categories
+        && member.viewers[request.auth.uid].categories['alerts'] == true
+        && category in member.viewers[request.auth.uid].categories
+        && member.viewers[request.auth.uid].categories[category] == true;
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidMember(data, memberId) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'viewers', 'viewerUids', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'photoURL', 'viewers', 'viewerUids', 'createdAt', 'updatedAt'])
+        && data.uid == memberId
+        && isStr(data.name, 1, 120)
+        && isStr(data.email, 3, 200)
+        && isOptStr(data, 'photoURL', 500)
+        && data.viewers is map
+        && data.viewers.size() <= 20
+        && data.viewerUids is list
+        && data.viewerUids.size() <= 20
+        && (data.viewerUids.size() == 0 || data.viewerUids[0] is string)
+        && isIsoDate(data.createdAt)
+        && isIsoDate(data.updatedAt);
+    }
+
+    function isValidPrivateProfile(data, memberId) {
+      return data.keys().hasAll(['ownerId', 'name', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'dob', 'ageYears', 'gender', 'heightCm', 'weightKg', 'bloodGroup',
+          'allergies', 'conditions', 'surgeries', 'familyHistory', 'currentMedicines',
+          'sleepRoutine', 'activityRoutine', 'mealsRoutine', 'waterIntake',
+          'stressLevel', 'workStudyRoutine', 'currentSymptoms',
+          'emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelation', 'updatedAt'
+        ])
+        && data.ownerId == memberId
+        && isStr(data.name, 1, 120)
+        && isOptStr(data, 'dob', 20)
+        && isOptNum(data, 'ageYears', 18, 120)
+        && isOptStr(data, 'gender', 40)
+        && isOptNum(data, 'heightCm', 50, 280)
+        && isOptNum(data, 'weightKg', 10, 400)
+        && isOptStr(data, 'bloodGroup', 10)
+        && isOptStr(data, 'allergies', 1000)
+        && isOptStr(data, 'conditions', 1000)
+        && isOptStr(data, 'surgeries', 1000)
+        && isOptStr(data, 'familyHistory', 1000)
+        && isOptStr(data, 'currentMedicines', 1000)
+        && isOptStr(data, 'sleepRoutine', 400)
+        && isOptStr(data, 'activityRoutine', 400)
+        && isOptStr(data, 'mealsRoutine', 400)
+        && isOptStr(data, 'waterIntake', 200)
+        && isOptStr(data, 'stressLevel', 200)
+        && isOptStr(data, 'workStudyRoutine', 400)
+        && isOptStr(data, 'currentSymptoms', 1000)
+        && isOptStr(data, 'emergencyContactName', 120)
+        && isOptStr(data, 'emergencyContactPhone', 40)
+        && isOptStr(data, 'emergencyContactRelation', 60)
+        && isIsoDate(data.updatedAt);
+    }
+
+    function isValidSettings(data, memberId) {
+      return data.keys().hasAll(['ownerId', 'theme', 'unitSystem', 'timezone', 'preferredSource', 'consents', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'theme', 'unitSystem', 'timezone', 'stepGoal', 'preferredSource', 'consents', 'aiUsageDate', 'aiUsageCount', 'updatedAt'])
+        && data.ownerId == memberId
+        && data.theme in ['light', 'dark', 'system']
+        && data.unitSystem in ['metric', 'imperial']
+        && isStr(data.timezone, 1, 80)
+        && isOptNum(data, 'stepGoal', 500, 100000)
+        && data.preferredSource is map
+        && data.preferredSource.size() <= 10
+        && data.consents is map
+        && data.consents.size() <= 10
+        && isOptStr(data, 'aiUsageDate', 12)
+        && isOptNum(data, 'aiUsageCount', 0, 500)
+        && isIsoDate(data.updatedAt);
+    }
+
+    function isValidHealthRecord(data, memberId) {
+      return data.keys().hasAll([
+          'ownerId', 'metricType', 'category', 'value', 'unit',
+          'startTime', 'endTime', 'sourceType', 'sourceApp', 'externalId',
+          'recordedAt', 'updatedAt', 'syncedAt', 'dataQuality', 'deleted'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'metricType', 'category', 'value', 'systolic', 'diastolic',
+          'unit', 'startTime', 'endTime', 'wakeDate', 'sourceType', 'sourceApp',
+          'sourceDevice', 'externalId', 'recordedAt', 'updatedAt', 'syncedAt',
+          'dataQuality', 'qualityNote', 'deleted', 'sleepStages', 'metadata'
+        ])
+        && data.ownerId == memberId
+        && data.metricType in ['heart_rate', 'steps', 'sleep', 'weight', 'blood_pressure']
+        && data.category in ['activity', 'heart', 'sleep', 'body']
+        && data.value is number && data.value >= 0 && data.value <= 200000
+        && isOptNum(data, 'systolic', 40, 320)
+        && isOptNum(data, 'diastolic', 20, 220)
+        && data.unit in ['bpm', 'steps', 'min', 'kg', 'mmHg']
+        && isIsoDate(data.startTime)
+        && isIsoDate(data.endTime)
+        && isOptStr(data, 'wakeDate', 12)
+        && data.sourceType in ['device', 'manual', 'bluetooth', 'ai_extracted', 'sample']
+        && isStr(data.sourceApp, 1, 80)
+        && isOptStr(data, 'sourceDevice', 120)
+        && isStr(data.externalId, 1, 120)
+        && isIsoDate(data.recordedAt)
+        && isIsoDate(data.updatedAt)
+        && isIsoDate(data.syncedAt)
+        && data.dataQuality in ['ok', 'suspicious', 'flagged', 'duplicate_ignored']
+        && isOptStr(data, 'qualityNote', 300)
+        && data.deleted is bool
+        && (!('sleepStages' in data) || (data.sleepStages is map && data.sleepStages.size() <= 6))
+        && (!('metadata' in data) || (data.metadata is map && data.metadata.size() <= 15));
+    }
+
+    function isValidMedicalDoc(data, memberId) {
+      return data.keys().hasAll(['ownerId', 'type', 'title', 'date', 'notes', 'tags', 'sourceType', 'versions', 'deleted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'type', 'title', 'date', 'doctor', 'hospital', 'notes', 'tags',
+          'followUpDate', 'attachmentName', 'attachmentMime', 'attachmentSize',
+          'attachmentPreviewDataUrl', 'extractedData', 'sourceType', 'versions',
+          'deleted', 'deletedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == memberId
+        && data.type in ['visit', 'diagnosis', 'lab_report', 'prescription', 'vaccination', 'surgery', 'allergy', 'certificate', 'discharge_summary', 'other']
+        && isStr(data.title, 1, 180)
+        && isStr(data.date, 8, 20)
+        && isOptStr(data, 'doctor', 140)
+        && isOptStr(data, 'hospital', 160)
+        && isStr(data.notes, 0, 4000)
+        && data.tags is list && data.tags.size() <= 15
+        && (data.tags.size() == 0 || data.tags[0] is string)
+        && isOptStr(data, 'followUpDate', 20)
+        && isOptStr(data, 'attachmentName', 200)
+        && isOptStr(data, 'attachmentMime', 80)
+        && isOptNum(data, 'attachmentSize', 0, 10500000)
+        && isOptStr(data, 'attachmentPreviewDataUrl', 600000)
+        && (!('extractedData' in data) || (data.extractedData is map && data.extractedData.size() <= 20))
+        && data.sourceType in ['manual', 'ai_extracted']
+        && data.versions is list && data.versions.size() <= 25
+        && data.deleted is bool
+        && isOptStr(data, 'deletedAt', 40)
+        && isIsoDate(data.createdAt)
+        && isIsoDate(data.updatedAt);
+    }
+
+    function isValidMedication(data, memberId) {
+      return data.keys().hasAll(['ownerId', 'name', 'dose', 'times', 'startDate', 'sourceType', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'strength', 'dose', 'times', 'startDate', 'endDate', 'notes', 'sourceType', 'createdAt', 'updatedAt'])
+        && data.ownerId == memberId
+        && isStr(data.name, 1, 140)
+        && isOptStr(data, 'strength', 80)
+        && isStr(data.dose, 1, 120)
+        && data.times is list && data.times.size() <= 12
+        && (data.times.size() == 0 || data.times[0] is string)
+        && isStr(data.startDate, 8, 20)
+        && isOptStr(data, 'endDate', 20)
+        && isOptStr(data, 'notes', 500)
+        && data.sourceType in ['manual', 'ai_extracted']
+        && isIsoDate(data.createdAt)
+        && isIsoDate(data.updatedAt);
+    }
+
+    function isValidMedicationLog(data, memberId) {
+      return data.keys().hasAll(['ownerId', 'medicationId', 'medicationName', 'scheduledDate', 'scheduledTime', 'status', 'recordedAt'])
+        && data.keys().hasOnly(['ownerId', 'medicationId', 'medicationName', 'scheduledDate', 'scheduledTime', 'status', 'recordedAt'])
+        && data.ownerId == memberId
+        && isValidId(data.medicationId)
+        && isStr(data.medicationName, 1, 140)
+        && isStr(data.scheduledDate, 8, 20)
+        && isStr(data.scheduledTime, 0, 20)
+        && data.status in ['taken', 'skipped']
+        && isIsoDate(data.recordedAt);
+    }
+
+    function isValidAlertRule(data, memberId) {
+      return data.keys().hasAll(['ownerId', 'metricType', 'category', 'condition', 'limit', 'repeatCount', 'windowHours', 'enabled', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'metricType', 'category', 'condition', 'limit', 'repeatCount', 'windowHours', 'enabled', 'createdAt'])
+        && data.ownerId == memberId
+        && data.metricType in ['heart_rate', 'steps', 'sleep', 'weight', 'blood_pressure_systolic', 'blood_pressure_diastolic']
+        && data.category in ['activity', 'heart', 'sleep', 'body']
+        && data.condition in ['above', 'below']
+        && data.limit is number && data.limit >= 0 && data.limit <= 200000
+        && data.repeatCount is number && data.repeatCount >= 1 && data.repeatCount <= 20
+        && data.windowHours is number && data.windowHours >= 1 && data.windowHours <= 720
+        && data.enabled is bool
+        && isIsoDate(data.createdAt);
+    }
+
+    function isValidAlertEvent(data, memberId) {
+      return data.keys().hasAll(['ownerId', 'ruleId', 'eventKey', 'category', 'metricType', 'summary', 'acknowledged', 'triggeredAt'])
+        && data.keys().hasOnly(['ownerId', 'ruleId', 'eventKey', 'category', 'metricType', 'summary', 'acknowledged', 'acknowledgedAt', 'triggeredAt'])
+        && data.ownerId == memberId
+        && isValidId(data.ruleId)
+        && isStr(data.eventKey, 1, 200)
+        && data.category in ['activity', 'heart', 'sleep', 'body']
+        && isStr(data.metricType, 1, 60)
+        && isStr(data.summary, 1, 300)
+        && data.acknowledged is bool
+        && isOptStr(data, 'acknowledgedAt', 40)
+        && isIsoDate(data.triggeredAt);
+    }
+
+    function isValidHealthFlag(data, memberId) {
+      return data.keys().hasAll(['ownerId', 'flagKey', 'category', 'type', 'message', 'date', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'flagKey', 'category', 'type', 'message', 'date', 'createdAt'])
+        && data.ownerId == memberId
+        && isStr(data.flagKey, 1, 200)
+        && data.category in ['activity', 'heart', 'sleep', 'body', 'system']
+        && data.type in ['range', 'missing_data', 'duplicate', 'rule_match', 'processing_error']
+        && isStr(data.message, 1, 400)
+        && isStr(data.date, 8, 20)
+        && isIsoDate(data.createdAt);
+    }
+
+    function isValidReport(data, memberId) {
+      return data.keys().hasAll(['ownerId', 'kind', 'periodKey', 'timezone', 'sections', 'generatedAt'])
+        && data.keys().hasOnly(['ownerId', 'kind', 'periodKey', 'timezone', 'sections', 'generatedAt'])
+        && data.ownerId == memberId
+        && data.kind in ['daily', 'weekly']
+        && isStr(data.periodKey, 1, 30)
+        && isStr(data.timezone, 1, 80)
+        && data.sections is map && data.sections.size() <= 10
+        && isIsoDate(data.generatedAt);
+    }
+
+    function isValidAuditLog(data, memberId) {
+      return data.keys().hasAll(['ownerId', 'action', 'detail', 'timestamp'])
+        && data.keys().hasOnly(['ownerId', 'action', 'targetEmail', 'detail', 'timestamp'])
+        && data.ownerId == memberId
+        && isStr(data.action, 1, 80)
+        && isOptStr(data, 'targetEmail', 200)
+        && isStr(data.detail, 1, 400)
+        && isIsoDate(data.timestamp);
+    }
+
+    function isValidDeviceHistory(data, memberId) {
+      return data.keys().hasAll(['ownerId', 'deviceName', 'event', 'detail', 'timestamp'])
+        && data.keys().hasOnly(['ownerId', 'deviceName', 'event', 'detail', 'timestamp'])
+        && data.ownerId == memberId
+        && isStr(data.deviceName, 1, 140)
+        && data.event in ['connected', 'disconnected', 'reconnected', 'error', 'reading_saved']
+        && isStr(data.detail, 0, 300)
+        && isIsoDate(data.timestamp);
+    }
+
+    function isValidEngineStatus(data, memberId) {
+      return data.keys().hasAll(['ownerId', 'status', 'lastRunAt', 'processedCount', 'flagsCreated', 'alertsTriggered'])
+        && data.keys().hasOnly(['ownerId', 'status', 'lastRunAt', 'processedCount', 'flagsCreated', 'alertsTriggered', 'lastError'])
+        && data.ownerId == memberId
+        && data.status in ['ok', 'warning', 'error']
+        && isIsoDate(data.lastRunAt)
+        && data.processedCount is number && data.processedCount >= 0
+        && data.flagsCreated is number && data.flagsCreated >= 0
+        && data.alertsTriggered is number && data.alertsTriggered >= 0
+        && isOptStr(data, 'lastError', 300);
+    }
+
+    function isValidWhatsappPref(data, memberId) {
+      return data.keys().hasAll(['ownerId', 'phoneE164', 'recipientName', 'optedIn', 'verified', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'phoneE164', 'recipientName', 'optedIn', 'verified', 'updatedAt'])
+        && data.ownerId == memberId
+        && isStr(data.phoneE164, 8, 20)
+        && isStr(data.recipientName, 1, 120)
+        && data.optedIn is bool
+        && data.verified is bool
+        && isIsoDate(data.updatedAt);
+    }
+
+    function isValidInvite(data) {
+      return data.keys().hasAll(['fromUid', 'fromName', 'fromEmail', 'toEmail', 'status', 'createdAt', 'expiresAt'])
+        && data.keys().hasOnly(['fromUid', 'fromName', 'fromEmail', 'toEmail', 'status', 'acceptedByUid', 'acceptedByName', 'acceptedAt', 'createdAt', 'expiresAt'])
+        && isValidId(data.fromUid)
+        && isStr(data.fromName, 1, 120)
+        && isStr(data.fromEmail, 3, 200)
+        && isStr(data.toEmail, 3, 200)
+        && data.status in ['pending', 'accepted', 'revoked', 'expired']
+        && isOptStr(data, 'acceptedByUid', 128)
+        && isOptStr(data, 'acceptedByName', 120)
+        && isOptStr(data, 'acceptedAt', 40)
+        && isIsoDate(data.createdAt)
+        && isIsoDate(data.expiresAt);
+    }
+
+    // ---- Members Directory & Subcollections ----
+    match /members/{memberId} {
+      allow get: if isValidId(memberId) && (
+        isOwner(memberId)
+        || (isSignedIn() && request.auth.uid in existing().viewers)
+      );
+      allow list: if isSignedIn() && request.auth.uid in resource.data.viewerUids;
+      allow create: if isVerifiedOwner(memberId) && isValidId(memberId) && isValidMember(incoming(), memberId);
+      allow update: if isVerifiedOwner(memberId)
+        && isValidId(memberId)
+        && isValidMember(incoming(), memberId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'photoURL', 'viewers', 'viewerUids', 'updatedAt']);
+      allow delete: if isVerifiedOwner(memberId) && isValidId(memberId);
+
+      // Owner-only private medical profile
+      match /private/{docId} {
+        allow get, list: if isOwner(memberId);
+        allow create: if isVerifiedOwner(memberId) && isValidId(docId) && isValidPrivateProfile(incoming(), memberId);
+        allow update: if isVerifiedOwner(memberId)
+          && isValidId(docId)
+          && isValidPrivateProfile(incoming(), memberId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'dob', 'ageYears', 'gender', 'heightCm', 'weightKg', 'bloodGroup',
+            'allergies', 'conditions', 'surgeries', 'familyHistory', 'currentMedicines',
+            'sleepRoutine', 'activityRoutine', 'mealsRoutine', 'waterIntake',
+            'stressLevel', 'workStudyRoutine', 'currentSymptoms',
+            'emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelation', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(memberId) && isValidId(docId);
+      }
+
+      // Owner-only preferences and consents
+      match /settings/{docId} {
+        allow get, list: if isOwner(memberId);
+        allow create: if isVerifiedOwner(memberId) && isValidId(docId) && isValidSettings(incoming(), memberId);
+        allow update: if isVerifiedOwner(memberId)
+          && isValidId(docId)
+          && isValidSettings(incoming(), memberId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'theme', 'unitSystem', 'timezone', 'stepGoal', 'preferredSource', 'consents', 'aiUsageDate', 'aiUsageCount', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(memberId) && isValidId(docId);
+      }
+
+      // Health measurements scoped by category
+      match /records/{recordId} {
+        allow get: if isValidId(recordId) && (
+          isOwner(memberId)
+          || hasViewerAccess(memberId, existing().category)
+        );
+        allow list: if isOwner(memberId) || hasViewerAccess(memberId, resource.data.category);
+        allow create: if isVerifiedOwner(memberId) && isValidId(recordId) && isValidHealthRecord(incoming(), memberId);
+        allow update: if isVerifiedOwner(memberId)
+          && isValidId(recordId)
+          && isValidHealthRecord(incoming(), memberId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'metricType', 'category', 'value', 'systolic', 'diastolic', 'unit',
+            'startTime', 'endTime', 'wakeDate', 'sourceType', 'sourceApp',
+            'sourceDevice', 'externalId', 'recordedAt', 'updatedAt', 'syncedAt',
+            'dataQuality', 'qualityNote', 'deleted', 'sleepStages', 'metadata'
+          ]);
+        allow delete: if isVerifiedOwner(memberId) && isValidId(recordId);
+      }
+
+      // Medical records (separate permission for family viewers; never expose deleted docs)
+      match /medicalRecords/{recId} {
+        allow get: if isValidId(recId) && (
+          isOwner(memberId)
+          || (existing().deleted == false && hasViewerAccess(memberId, 'medical_records'))
+        );
+        allow list: if isOwner(memberId) || (resource.data.deleted == false && hasViewerAccess(memberId, 'medical_records'));
+        allow create: if isVerifiedOwner(memberId) && isValidId(recId) && isValidMedicalDoc(incoming(), memberId);
+        allow update: if isVerifiedOwner(memberId)
+          && isValidId(recId)
+          && isValidMedicalDoc(incoming(), memberId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'type', 'title', 'date', 'doctor', 'hospital', 'notes', 'tags', 'followUpDate',
+            'attachmentName', 'attachmentMime', 'attachmentSize', 'attachmentPreviewDataUrl',
+            'extractedData', 'sourceType', 'versions', 'deleted', 'deletedAt', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(memberId) && isValidId(recId);
+      }
+
+      // Owner-only medications & logs
+      match /medications/{medId} {
+        allow get, list: if isOwner(memberId);
+        allow create: if isVerifiedOwner(memberId) && isValidId(medId) && isValidMedication(incoming(), memberId);
+        allow update: if isVerifiedOwner(memberId)
+          && isValidId(medId)
+          && isValidMedication(incoming(), memberId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'strength', 'dose', 'times', 'startDate', 'endDate', 'notes', 'sourceType', 'updatedAt']);
+        allow delete: if isVerifiedOwner(memberId) && isValidId(medId);
+      }
+
+      match /medicationLogs/{logId} {
+        allow get, list: if isOwner(memberId);
+        allow create: if isVerifiedOwner(memberId) && isValidId(logId) && isValidMedicationLog(incoming(), memberId);
+        allow update: if isVerifiedOwner(memberId)
+          && isValidId(logId)
+          && isValidMedicationLog(incoming(), memberId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'recordedAt']);
+        allow delete: if isVerifiedOwner(memberId) && isValidId(logId);
+      }
+
+      // Alert rules (owner only)
+      match /alertRules/{ruleId} {
+        allow get, list: if isOwner(memberId);
+        allow create: if isVerifiedOwner(memberId) && isValidId(ruleId) && isValidAlertRule(incoming(), memberId);
+        allow update: if isVerifiedOwner(memberId)
+          && isValidId(ruleId)
+          && isValidAlertRule(incoming(), memberId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'limit', 'repeatCount', 'windowHours', 'condition']);
+        allow delete: if isVerifiedOwner(memberId) && isValidId(ruleId);
+      }
+
+      // Triggered alerts (viewer requires BOTH alerts permission AND category permission)
+      match /alerts/{alertId} {
+        allow get: if isValidId(alertId) && (
+          isOwner(memberId)
+          || hasAlertViewerAccess(memberId, existing().category)
+        );
+        allow list: if isOwner(memberId) || hasAlertViewerAccess(memberId, resource.data.category);
+        allow create: if isVerifiedOwner(memberId) && isValidId(alertId) && isValidAlertEvent(incoming(), memberId);
+        allow update: if isVerifiedOwner(memberId)
+          && isValidId(alertId)
+          && isValidAlertEvent(incoming(), memberId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['acknowledged', 'acknowledgedAt']);
+        allow delete: if isVerifiedOwner(memberId) && isValidId(alertId);
+      }
+
+      // Health engine flags
+      match /flags/{flagId} {
+        allow get: if isValidId(flagId) && (
+          isOwner(memberId)
+          || (existing().category != 'system' && hasViewerAccess(memberId, existing().category))
+        );
+        allow list: if isOwner(memberId) || (resource.data.category != 'system' && hasViewerAccess(memberId, resource.data.category));
+        allow create: if isVerifiedOwner(memberId) && isValidId(flagId) && isValidHealthFlag(incoming(), memberId);
+        allow update: if isVerifiedOwner(memberId)
+          && isValidId(flagId)
+          && isValidHealthFlag(incoming(), memberId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['message', 'date', 'type', 'createdAt']);
+        allow delete: if isVerifiedOwner(memberId) && isValidId(flagId);
+      }
+
+      // Generated daily & weekly reports (owner only to guarantee zero cross-category leakage;
+      // viewers receive reports computed dynamically from their permitted records)
+      match /reports/{reportId} {
+        allow get, list: if isOwner(memberId);
+        allow create: if isVerifiedOwner(memberId) && isValidId(reportId) && isValidReport(incoming(), memberId);
+        allow update: if isVerifiedOwner(memberId)
+          && isValidId(reportId)
+          && isValidReport(incoming(), memberId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['sections', 'generatedAt', 'timezone']);
+        allow delete: if isVerifiedOwner(memberId) && isValidId(reportId);
+      }
+
+      // Owner-only audit log
+      match /auditLog/{logId} {
+        allow get, list: if isOwner(memberId);
+        allow create: if isVerifiedOwner(memberId) && isValidId(logId) && isValidAuditLog(incoming(), memberId);
+        allow delete: if isVerifiedOwner(memberId) && isValidId(logId);
+      }
+
+      // Owner-only device connection history
+      match /deviceHistory/{eventId} {
+        allow get, list: if isOwner(memberId);
+        allow create: if isVerifiedOwner(memberId) && isValidId(eventId) && isValidDeviceHistory(incoming(), memberId);
+        allow delete: if isVerifiedOwner(memberId) && isValidId(eventId);
+      }
+
+      // Owner-only engine status
+      match /engineStatus/{docId} {
+        allow get, list: if isOwner(memberId);
+        allow create, update: if isVerifiedOwner(memberId) && isValidId(docId) && isValidEngineStatus(incoming(), memberId);
+        allow delete: if isVerifiedOwner(memberId) && isValidId(docId);
+      }
+
+      // Owner-only WhatsApp alert recipient preferences
+      match /whatsappPrefs/{prefId} {
+        allow get, list: if isOwner(memberId);
+        allow create: if isVerifiedOwner(memberId) && isValidId(prefId) && isValidWhatsappPref(incoming(), memberId);
+        allow update: if isVerifiedOwner(memberId)
+          && isValidId(prefId)
+          && isValidWhatsappPref(incoming(), memberId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['optedIn', 'verified', 'recipientName', 'phoneE164', 'updatedAt']);
+        allow delete: if isVerifiedOwner(memberId) && isValidId(prefId);
+      }
+    }
+
+    // ---- Expiring Family Sharing Invites ----
+    match /invites/{inviteId} {
+      allow get: if isValidId(inviteId) && isVerified() && (
+        existing().fromUid == request.auth.uid
+        || existing().toEmail == request.auth.token.email.lower()
+      );
+      allow list: if isVerified() && (
+        resource.data.fromUid == request.auth.uid
+        || resource.data.toEmail == request.auth.token.email.lower()
+      );
+      allow create: if isVerified()
+        && isValidId(inviteId)
+        && isValidInvite(incoming())
+        && incoming().fromUid == request.auth.uid
+        && incoming().status == 'pending';
+      allow update: if isVerified() && isValidId(inviteId) && isValidInvite(incoming()) && (
+        // Sender can revoke or mark expired
+        (existing().fromUid == request.auth.uid
+          && incoming().fromUid == existing().fromUid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+        ||
+        // Verified matching recipient can accept a pending invite
+        (existing().toEmail == request.auth.token.email.lower()
+          && existing().status == 'pending'
+          && incoming().status == 'accepted'
+          && incoming().acceptedByUid == request.auth.uid
+          && incoming().fromUid == existing().fromUid
+          && incoming().toEmail == existing().toEmail
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedByUid', 'acceptedByName', 'acceptedAt']))
+      );
+      allow delete: if isVerified() && isValidId(inviteId) && existing().fromUid == request.auth.uid;
+    }
+  }
+}

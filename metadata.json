@@ -1,0 +1,6 @@
+{
+  "name": "CureNest",
+  "description": "A personal and family health tracking web app with Google sign-in, Firestore storage, Bluetooth heart rate support, family sharing, medical records, reports, and AI-assisted summaries.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,316 @@
+{
+  "entities": {
+    "Member": {
+      "title": "Member",
+      "description": "Public-to-authorized-viewers directory profile and family viewer ACL map.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "viewers": { "type": "object" },
+        "viewerUids": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["uid", "name", "email", "viewers", "viewerUids", "createdAt", "updatedAt"]
+    },
+    "PrivateProfile": {
+      "title": "PrivateProfile",
+      "description": "Owner-only medical health profile containing PII, clinical history, lifestyle routines, and current symptoms.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "dob": { "type": "string", "maxLength": 20 },
+        "ageYears": { "type": "number" },
+        "gender": { "type": "string", "maxLength": 40 },
+        "heightCm": { "type": "number" },
+        "weightKg": { "type": "number" },
+        "bloodGroup": { "type": "string", "maxLength": 10 },
+        "allergies": { "type": "string", "maxLength": 1000 },
+        "conditions": { "type": "string", "maxLength": 1000 },
+        "surgeries": { "type": "string", "maxLength": 1000 },
+        "familyHistory": { "type": "string", "maxLength": 1000 },
+        "currentMedicines": { "type": "string", "maxLength": 1000 },
+        "sleepRoutine": { "type": "string", "maxLength": 400 },
+        "activityRoutine": { "type": "string", "maxLength": 400 },
+        "mealsRoutine": { "type": "string", "maxLength": 400 },
+        "waterIntake": { "type": "string", "maxLength": 200 },
+        "stressLevel": { "type": "string", "maxLength": 200 },
+        "workStudyRoutine": { "type": "string", "maxLength": 400 },
+        "currentSymptoms": { "type": "string", "maxLength": 1000 },
+        "emergencyContactName": { "type": "string", "maxLength": 120 },
+        "emergencyContactPhone": { "type": "string", "maxLength": 40 },
+        "emergencyContactRelation": { "type": "string", "maxLength": 60 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "name", "updatedAt"]
+    },
+    "HealthRecord": {
+      "title": "HealthRecord",
+      "description": "Single normalized health measurement in UTC with canonical units.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "metricType": { "type": "string", "enum": ["heart_rate", "steps", "sleep", "weight", "blood_pressure"] },
+        "category": { "type": "string", "enum": ["activity", "heart", "sleep", "body"] },
+        "value": { "type": "number" },
+        "systolic": { "type": "number" },
+        "diastolic": { "type": "number" },
+        "unit": { "type": "string", "enum": ["bpm", "steps", "min", "kg", "mmHg"] },
+        "startTime": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "endTime": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "wakeDate": { "type": "string", "maxLength": 12 },
+        "sourceType": { "type": "string", "enum": ["device", "manual", "bluetooth", "ai_extracted", "sample"] },
+        "sourceApp": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sourceDevice": { "type": "string", "maxLength": 120 },
+        "externalId": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "recordedAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 },
+        "syncedAt": { "type": "string", "maxLength": 40 },
+        "dataQuality": { "type": "string", "enum": ["ok", "suspicious", "flagged", "duplicate_ignored"] },
+        "qualityNote": { "type": "string", "maxLength": 300 },
+        "deleted": { "type": "boolean" },
+        "sleepStages": { "type": "object" },
+        "metadata": { "type": "object" }
+      },
+      "required": ["ownerId", "metricType", "category", "value", "unit", "startTime", "endTime", "sourceType", "sourceApp", "externalId", "recordedAt", "updatedAt", "syncedAt", "dataQuality", "deleted"]
+    },
+    "Settings": {
+      "title": "Settings",
+      "description": "Member preferences, preferred sources per metric, and explicit consent timestamps.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "theme": { "type": "string", "enum": ["light", "dark", "system"] },
+        "unitSystem": { "type": "string", "enum": ["metric", "imperial"] },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "stepGoal": { "type": "number" },
+        "preferredSource": { "type": "object" },
+        "consents": { "type": "object" },
+        "aiUsageDate": { "type": "string", "maxLength": 12 },
+        "aiUsageCount": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "theme", "unitSystem", "timezone", "preferredSource", "consents", "updatedAt"]
+    },
+    "FamilyInvite": {
+      "title": "FamilyInvite",
+      "description": "7-day expiring email invitation to share selected health categories with another adult.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fromName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "fromEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "toEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked", "expired"] },
+        "acceptedByUid": { "type": "string", "maxLength": 128 },
+        "acceptedByName": { "type": "string", "maxLength": 120 },
+        "acceptedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "expiresAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["fromUid", "fromName", "fromEmail", "toEmail", "status", "createdAt", "expiresAt"]
+    },
+    "MedicalDocument": {
+      "title": "MedicalDocument",
+      "description": "Uploaded or logged medical record with version history and 30-day soft delete bin.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["visit", "diagnosis", "lab_report", "prescription", "vaccination", "surgery", "allergy", "certificate", "discharge_summary", "other"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "doctor": { "type": "string", "maxLength": 140 },
+        "hospital": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "tags": { "type": "array" },
+        "followUpDate": { "type": "string", "maxLength": 20 },
+        "attachmentName": { "type": "string", "maxLength": 200 },
+        "attachmentMime": { "type": "string", "maxLength": 80 },
+        "attachmentSize": { "type": "number" },
+        "attachmentPreviewDataUrl": { "type": "string", "maxLength": 600000 },
+        "extractedData": { "type": "object" },
+        "sourceType": { "type": "string", "enum": ["manual", "ai_extracted"] },
+        "versions": { "type": "array" },
+        "deleted": { "type": "boolean" },
+        "deletedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "type", "title", "date", "notes", "tags", "sourceType", "versions", "deleted", "createdAt", "updatedAt"]
+    },
+    "Medication": {
+      "title": "Medication",
+      "description": "Owner-only prescribed medication course entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "strength": { "type": "string", "maxLength": 80 },
+        "dose": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "times": { "type": "array" },
+        "startDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "sourceType": { "type": "string", "enum": ["manual", "ai_extracted"] },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "name", "dose", "times", "startDate", "sourceType", "createdAt", "updatedAt"]
+    },
+    "MedicationLog": {
+      "title": "MedicationLog",
+      "description": "Owner-only log of taken or skipped medication doses.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "medicationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "medicationName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "scheduledDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "scheduledTime": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["taken", "skipped"] },
+        "recordedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "medicationId", "medicationName", "scheduledDate", "scheduledTime", "status", "recordedAt"]
+    },
+    "AlertRule": {
+      "title": "AlertRule",
+      "description": "User-defined threshold rule with no preset medical limits.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "metricType": { "type": "string", "enum": ["heart_rate", "steps", "sleep", "weight", "blood_pressure_systolic", "blood_pressure_diastolic"] },
+        "category": { "type": "string", "enum": ["activity", "heart", "sleep", "body"] },
+        "condition": { "type": "string", "enum": ["above", "below"] },
+        "limit": { "type": "number" },
+        "repeatCount": { "type": "number" },
+        "windowHours": { "type": "number" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "metricType", "category", "condition", "limit", "repeatCount", "windowHours", "enabled", "createdAt"]
+    },
+    "AlertEvent": {
+      "title": "AlertEvent",
+      "description": "Triggered rule alert with deduplication key and acknowledge status.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ruleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "eventKey": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "enum": ["activity", "heart", "sleep", "body"] },
+        "metricType": { "type": "string", "maxLength": 60 },
+        "summary": { "type": "string", "maxLength": 300 },
+        "acknowledged": { "type": "boolean" },
+        "acknowledgedAt": { "type": "string", "maxLength": 40 },
+        "triggeredAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "ruleId", "eventKey", "category", "metricType", "summary", "acknowledged", "triggeredAt"]
+    },
+    "HealthFlag": {
+      "title": "HealthFlag",
+      "description": "Health engine quality or baseline notice.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "flagKey": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "enum": ["activity", "heart", "sleep", "body", "system"] },
+        "type": { "type": "string", "enum": ["range", "missing_data", "duplicate", "rule_match", "processing_error"] },
+        "message": { "type": "string", "maxLength": 400 },
+        "date": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "flagKey", "category", "type", "message", "date", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Calculated daily or weekly summary report.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "kind": { "type": "string", "enum": ["daily", "weekly"] },
+        "periodKey": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "timezone": { "type": "string", "maxLength": 80 },
+        "sections": { "type": "object" },
+        "generatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "kind", "periodKey", "timezone", "sections", "generatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable owner-only log of sharing grants, revokes, and consent updates.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 80 },
+        "targetEmail": { "type": "string", "maxLength": 200 },
+        "detail": { "type": "string", "maxLength": 400 },
+        "timestamp": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "action", "detail", "timestamp"]
+    },
+    "DeviceHistory": {
+      "title": "DeviceHistory",
+      "description": "Owner-only log of Bluetooth device connections, disconnects, and errors.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "deviceName": { "type": "string", "maxLength": 140 },
+        "event": { "type": "string", "enum": ["connected", "disconnected", "reconnected", "error", "reading_saved"] },
+        "detail": { "type": "string", "maxLength": 300 },
+        "timestamp": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "deviceName", "event", "detail", "timestamp"]
+    },
+    "EngineStatus": {
+      "title": "EngineStatus",
+      "description": "Owner-only record of the last health engine run.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["ok", "warning", "error"] },
+        "lastRunAt": { "type": "string", "maxLength": 40 },
+        "processedCount": { "type": "number" },
+        "flagsCreated": { "type": "number" },
+        "alertsTriggered": { "type": "number" },
+        "lastError": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["ownerId", "status", "lastRunAt", "processedCount", "flagsCreated", "alertsTriggered"]
+    },
+    "WhatsappPref": {
+      "title": "WhatsappPref",
+      "description": "Owner-only WhatsApp opt-in recipient preferences.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "phoneE164": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "optedIn": { "type": "boolean" },
+        "verified": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "phoneE164", "recipientName", "optedIn", "verified", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/members/{memberId}": { "schema": { "$ref": "#/entities/Member" }, "description": "Member directory entry and viewer category ACL map" },
+    "/members/{memberId}/private/{docId}": { "schema": { "$ref": "#/entities/PrivateProfile" }, "description": "Owner-only medical profile" },
+    "/members/{memberId}/settings/{docId}": { "schema": { "$ref": "#/entities/Settings" }, "description": "Owner-only preferences and consents" },
+    "/members/{memberId}/records/{recordId}": { "schema": { "$ref": "#/entities/HealthRecord" }, "description": "Health measurements scoped by category" },
+    "/members/{memberId}/medicalRecords/{recId}": { "schema": { "$ref": "#/entities/MedicalDocument" }, "description": "Medical records with version history and 30-day trash" },
+    "/members/{memberId}/medications/{medId}": { "schema": { "$ref": "#/entities/Medication" }, "description": "Owner-only medication schedules" },
+    "/members/{memberId}/medicationLogs/{logId}": { "schema": { "$ref": "#/entities/MedicationLog" }, "description": "Owner-only dose taken/skipped log" },
+    "/members/{memberId}/alertRules/{ruleId}": { "schema": { "$ref": "#/entities/AlertRule" }, "description": "User-defined alert rules" },
+    "/members/{memberId}/alerts/{alertId}": { "schema": { "$ref": "#/entities/AlertEvent" }, "description": "Triggered alert events" },
+    "/members/{memberId}/flags/{flagId}": { "schema": { "$ref": "#/entities/HealthFlag" }, "description": "Health engine flags" },
+    "/members/{memberId}/reports/{reportId}": { "schema": { "$ref": "#/entities/Report" }, "description": "Generated daily and weekly reports" },
+    "/members/{memberId}/auditLog/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Sharing and consent audit log" },
+    "/members/{memberId}/deviceHistory/{eventId}": { "schema": { "$ref": "#/entities/DeviceHistory" }, "description": "Device connection history" },
+    "/members/{memberId}/engineStatus/{docId}": { "schema": { "$ref": "#/entities/EngineStatus" }, "description": "Last health engine execution status" },
+    "/members/{memberId}/whatsappPrefs/{prefId}": { "schema": { "$ref": "#/entities/WhatsappPref" }, "description": "WhatsApp opt-in preferences" },
+    "/invites/{inviteId}": { "schema": { "$ref": "#/entities/FamilyInvite" }, "description": "Expiring family sharing invitations" }
+  }
+}
